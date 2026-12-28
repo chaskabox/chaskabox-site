@@ -2,13 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b315a">
+<link rel="manifest" href="/chaskabox.webmanifest">
+<link rel="apple-touch-icon" href="/pwa-assets/chaskabox-app-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ChaskaBox">
+<script defer src="/pwa-ui.js?v=1"></script>
 <title>My Account | ChaskaBox</title>
 <meta name="description" content="ChaskaBox customer account: order history, wishlist, saved addresses and profile.">
 <meta name="robots" content="noindex, nofollow">
 <link rel="canonical" href="https://chaskabox.online/account/">
 <link rel="stylesheet" href="/styles.css?v=20261017-approvedbrand">
-<link rel="stylesheet" href="/account.css?v=20261021-portal1">
+<link rel="stylesheet" href="/account.css?v=20261228-accountnav1">
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261021-tabfix1">
 <link rel="icon" type="image/png" sizes="48x48" href="/favicon.png?v=20261021-tabfix1">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4"></script>
@@ -26,10 +32,18 @@
   <div class="account-title"><div><span class="account-eyebrow">MY CHASKABOX</span><h1 id="acctName">My account</h1><p id="acctIntro">Your next snack moment starts here.</p></div><a class="account-button secondary" href="/shop/">Continue shopping →</a></div>
   <div id="acctbody"><div class="empty-mini"><cb-copy data-cb-copy="t_3d1ee11e" style="display:contents">Loading account…</cb-copy></div></div>
 </main>
+  <nav class="cb-mobile-dock" aria-label="Mobile shopping shortcuts">
+    <a href="/"><span class="cb-dock-icon" aria-hidden="true"><svg class="cb-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 10.4 12 3l8.5 7.4V21H15v-6H9v6H3.5Z"/><path class="cb-dock-accent" d="M9.2 8.4h5.6"/></svg></span>Home</a>
+    <a href="/shop/"><span class="cb-dock-icon" aria-hidden="true"><svg class="cb-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><path class="cb-dock-accent" d="m17.25 13.5 3.75 3.75-3.75 3.75-3.75-3.75Z"/></svg></span>Categories</a>
+    <a href="/shop/#fq"><span class="cb-dock-icon" aria-hidden="true"><svg class="cb-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.7"/><path d="m15.5 15.5 4.8 4.8"/><path class="cb-dock-accent" d="M8.3 8.1a3.3 3.3 0 0 1 2.6-.9"/></svg></span>Search</a>
+    <a href="/wishlist/"><span class="cb-dock-icon" aria-hidden="true"><svg class="cb-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.7 7.1a4.9 4.9 0 0 0-8.7-1.4A4.9 4.9 0 0 0 3.3 7c-1.6 3.5 1.1 6.8 8.7 12.4 7.6-5.6 10.3-8.9 8.7-12.3Z"/><path class="cb-dock-accent" d="M6.1 9.7c-.5-1.1.1-2.5 1.2-2.9"/></svg></span>Wishlist</a>
+    <a href="/cart/" class="cb-dock-bag"><span class="cb-dock-icon" aria-hidden="true"><svg class="cb-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 9h14l1.1 12H3.9L5 9Z"/><path d="M8.8 9V6.5a3.2 3.2 0 0 1 6.4 0V9"/><path class="cb-dock-accent" d="m12 12 .9 2.5 2.6.9-2.6.9-.9 2.5-.9-2.5-2.6-.9 2.6-.9Z" fill="currentColor" stroke-width=".8"/></svg></span>Bag</a>
+    <a href="/account/" aria-current="page"><span class="cb-dock-icon" aria-hidden="true"><svg class="cb-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="7.6" r="4"/><path d="M3.5 21a8.5 8.5 0 0 1 17 0Z"/><path class="cb-dock-accent" d="M10.2 16.1h3.6"/></svg></span>Account</a>
+  </nav>
 <footer class="account-footer"><span>ChaskaBox · Made for your snack moments</span><a href="/privacy-policy/">Privacy policy</a><a href="/refund-policy/">Returns &amp; refunds</a><a href="/contact/">Contact us</a></footer>
 <div id="acctmodal" class="modal" aria-hidden="true"><div class="modal-box"><button type="button" class="lightbox-close" aria-label="Close account dialog" onclick="closeAuthModal()">×</button><div id="abody"></div></div></div>
 <script src="/supabase-config.js?v=4"></script>
-<script src="/account.js?v=20261228-wishlist1"></script>
+<script src="/account.js?v=20261228-accountnav1"></script>
 <script>document.addEventListener('DOMContentLoaded',()=>{initAccount().then(()=>renderAccountView()).catch(()=>renderAccountView());});</script>
 </body>
 </html>
