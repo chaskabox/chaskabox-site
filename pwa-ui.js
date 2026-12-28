@@ -29,18 +29,6 @@
       help.scrollIntoView({block:'nearest'});
     }));
   }
-  function activeDock() {
-    const path = location.pathname.toLowerCase();
-    const hash = location.hash.toLowerCase();
-    const target = path === '/' && (hash === '' || hash === '#/' || hash === '#') ? '/' : path.startsWith('/wishlist') || hash.startsWith('#/wishlist') ? '/wishlist/' : path.startsWith('/account') || hash.startsWith('#/account') ? '/account/' : path.startsWith('/shop') || path.startsWith('/category') || path.startsWith('/brand') || path.startsWith('/bundles') || path.startsWith('/product') || path.startsWith('/snack-boxes') || hash.startsWith('#/shop') ? '/shop/' : '';
-    document.querySelectorAll('.cb-mobile-dock a').forEach(a => {
-      const active = !!target && a.getAttribute('href') === target && !a.hasAttribute('onclick');
-      if (active) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current');
-    });
-  }
-  activeDock();
-  window.addEventListener('hashchange', activeDock);
-  window.addEventListener('popstate', activeDock);
   if ('serviceWorker' in navigator && window.isSecureContext) {
     // Register after first render. No version prompt or automatic reload.
     const register = () => navigator.serviceWorker.register('/chaskabox-sw.js',{scope:'/'}).catch(()=>{});

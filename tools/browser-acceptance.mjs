@@ -478,6 +478,16 @@ try{
   }
   await page.screenshot({path:path.join(output,'reference-home-'+width+'.png'),fullPage:true});
   if(width===390){
+   await page.waitForFunction(()=>!!navigator.serviceWorker?.controller,undefined,{timeout:15000});
+   const cdp=await context.newCDPSession(page);
+   const manifest=await cdp.send('Page.getAppManifest');
+   if(manifest.errors?.length)throw Error('PWA manifest error: '+JSON.stringify(manifest.errors));
+   const install=await cdp.send('Page.getInstallabilityErrors');
+   if(install.installabilityErrors?.length)throw Error('PWA not installable: '+JSON.stringify(install.installabilityErrors));
+   const offlineCache=await page.evaluate(async()=>{const cache=await caches.open('chaskabox-offline-v1');return (await cache.keys()).map(r=>new URL(r.url).pathname);});
+   if(offlineCache.length!==1||offlineCache[0]!=='/app-offline.html')throw Error('PWA cache includes unexpected data');
+   results.interactions.push({case:'Chromium PWA installability and private-safe offline cache',pass:true});
+   await cdp.detach();
    const wish=page.locator('#view-home .card .wishbtn').first();
    await wish.click();
    if(await wish.getAttribute('aria-pressed')!=='true'||await wish.locator('svg').count()!==1)throw Error('Line-icon wishlist add failed');
@@ -497,7 +507,7 @@ try{
    if(!await page.locator('.cb-mobile-dock').isVisible())throw Error('Mobile dock disappeared on shop navigation');
    const dock=page.locator('.cb-mobile-dock');
    if(await dock.locator('a,button').count()!==6)throw Error('App dock must show six shortcuts');
-   if(await dock.getByRole('link',{name:'Categories'}).getAttribute('aria-current')!=='page')throw Error('App dock active category is missing');
+   await page.waitForFunction(()=>document.querySelector('.cb-mobile-dock a[href="/shop/"]:not([onclick])')?.getAttribute('aria-current')==='page');
    const hitboxes=await dock.locator('a,button').evaluateAll(nodes=>nodes.map(n=>({w:n.getBoundingClientRect().width,h:n.getBoundingClientRect().height})));
    if(hitboxes.some(r=>r.w<44||r.h<44))throw Error('App dock touch targets are too small');
    await dock.getByRole('button',{name:'View bag'}).click();
