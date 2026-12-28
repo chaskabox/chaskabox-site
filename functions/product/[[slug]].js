@@ -12,8 +12,12 @@ function unavailable(status,message){return new Response(`<!doctype html><html l
 
 export async function onRequestGet(context){
  const parts=Array.isArray(context.params.slug)?context.params.slug:[context.params.slug];
- if(parts.length!==1||!/^\d+$/.test(String(parts[0]||'')))return unavailable(404,'This snack is not available right now.');
- const id=Number(parts[0]);if(!Number.isSafeInteger(id)||id<=0)return unavailable(404,'This snack is not available right now.');
+ const requestUrl=new URL(context.request.url);
+ const legacyPath=/^\/product\/?$/.test(requestUrl.pathname);
+ const legacyIds=legacyPath?requestUrl.searchParams.getAll('id'):[];
+ const rawId=legacyPath?(legacyIds.length===1?legacyIds[0]:''):(parts.length===1?String(parts[0]||''):'');
+ if(!/^\d+$/.test(rawId))return unavailable(404,'This snack is not available right now.');
+ const id=Number(rawId);if(!Number.isSafeInteger(id)||id<=0)return unavailable(404,'This snack is not available right now.');
  try{
   // Independent reads share the same request lifetime; never cache product data.
   const [rows,assets]=await Promise.all([
@@ -21,6 +25,7 @@ export async function onRequestGet(context){
    context.env.ASSETS.fetch(new Request(new URL('/',context.request.url)))
   ]);
   const p=rows?.[0];if(!p||p.visibility!=='visible')return unavailable(404,'This snack is not available right now.');
+  if(legacyPath)return new Response(null,{status:301,headers:{Location:new URL(`/product/${id}/`,SITE).href,'Cache-Control':'no-store'}});
   const reviewedCanonical=String(p.canonical_url||'').trim();
   const canonical=/^https:\/\/chaskabox\.online\/product\/[1-9]\d*\/$/.test(reviewedCanonical)?reviewedCanonical:`https://chaskabox.online/product/${id}/`,title=productPageTitle(p),description=p.seo_description||descriptionSummary(p.description)||`Buy ${p.name} from ChaskaBox Pakistan.`,photo=image(cataloguePhoto(p)),ogPhoto=image(photoUnderReview(p)&&p.og_image===p.image_url?'':p.og_image)||photo||'https://chaskabox.online/images/logo-approved-20261017.png';
   const seed={id,name:p.name,brand:p.brand||'',price:Number(p.price),oldPrice:p.old_price,category:p.category,pack:p.pack,desc:p.description||'',badge:p.badge||'',img:cataloguePhoto(p)||null,photoNote:photoUnderReview(p)?'Photo under review':'',stockState:p.stock_state||'sourced_after_order',bundle:!!p.is_bundle,seoTitle:p.seo_title||'',seoDescription:p.seo_description||'',canonicalUrl:canonical};
