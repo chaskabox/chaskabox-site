@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import AxeBuilder from '@axe-core/playwright';
 import {PORTAL_DEFAULTS} from '../account-portal-contract.js';
+import {onRequestGet as productPage} from '../functions/product/[[slug]].js';
 const output=path.resolve('test-results/account-portal');await mkdir(output,{recursive:true});
 const uid='00000000-0000-4000-8000-000000000002',other='00000000-0000-4000-8000-000000000003',owner='00000000-0000-4000-8000-000000000001';
 let tick=0;const timestamp=()=>new Date(Date.UTC(2026,9,21,1,0,tick++)).toISOString();
@@ -56,10 +57,22 @@ function query(q,user){
  else if(q.op==='delete'){data[q.table]=data[q.table].filter(r=>!rows.includes(r));}
  else for(const [key,asc] of [...q.orders].reverse())rows.sort((a,b)=>String(a[key]).localeCompare(String(b[key]))*(asc?1:-1));
  const count=rows.length;if(q.range)rows=rows.slice(q.range[0],q.range[1]+1);
- rows=rows.map(r=>q.table==='orders'?{...r,order_items:data.order_items.filter(i=>i.order_id===r.id)}:q.table==='reviews'?{...r,products:{name:data.products.find(p=>p.id===r.product_id)?.name}}:{...r});
+ rows=rows.map(r=>q.table==='orders'?{...r,order_items:data.order_items.filter(i=>i.order_id===r.id).map(i=>({...i,products:data.products.find(p=>p.id===i.product_id&&p.visibility==='visible')||null}))}:q.table==='reviews'?{...r,products:{name:data.products.find(p=>p.id===r.product_id)?.name}}:{...r});
  return {data:q.single?(rows[0]||null):rows,count,error:null};
 }
 const root=path.resolve('.');
+const productRows=()=>data.products.filter(p=>p.visibility==='visible').map(p=>({...p,brand:'Synthetic brand',category:'Snacks & Nimco',pack:'100 g',description:'A disposable snack fixture for review navigation.',image_url:null}));
+const originalFetch=globalThis.fetch;
+globalThis.fetch=async(url,init)=>{
+ const request=new URL(typeof url==='string'?url:url.url);
+ if(request.hostname==='synthetic.example.invalid'){
+  if(request.pathname!=='/rest/v1/products'||(init?.method||'GET')!=='GET')throw Error('Unexpected synthetic read');
+  const id=Number(request.searchParams.get('id')?.replace('eq.',''));
+  return Response.json(productRows().filter(p=>p.id===id));
+ }
+ return originalFetch(url,init);
+};
+const shell=await readFile('index.html','utf8');
 const server=createServer(async(req,res)=>{try{
  const u=new URL(req.url,'http://localhost'),p=u.pathname,user=req.headers.cookie?.match(/qa_user=([^;]+)/)?.[1]||'',admin=user===owner;
  if(p==='/qa-sdk.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end('('+fakeSdk.toString()+')();');}
@@ -69,6 +82,16 @@ const server=createServer(async(req,res)=>{try{
  if(p==='/api/public-config')return json(res,{supabaseUrl:'https://synthetic.example.invalid',supabaseAnonKey:'synthetic-public-key-for-fixtures-only'});
  if(p==='/api/account-portal')return json(res,{portal:options,support_email:'support@example.invalid'});
  if(p==='/api/public-pages')return json(res,{pages:[]});
+ if(p==='/api/products'&&req.method==='GET')return json(res,productRows().map(p=>({...p,desc:p.description,stockState:p.stock_state,img:null})));
+ if(p==='/api/reviews'){
+  if(req.method!=='GET')return json(res,{error:{message:'Review mutations disabled in fixture'}},503);
+  const reviews=data.reviews.filter(r=>r.product_id===Number(u.searchParams.get('product_id'))&&r.moderation_status==='approved').map(r=>({rating:r.rating,review_text:r.review_text,created_at:r.created_at,verified_purchase:true}));
+  return json(res,{reviews,count:reviews.length,avg_rating:reviews.length?5:0});
+ }
+ if(/^\/product\/\d+\/$/.test(p)){
+  const response=await productPage({params:{slug:p.split('/')[2]},request:new Request('http://localhost'+p),env:{SUPABASE_URL:'https://synthetic.example.invalid',SUPABASE_SERVICE_ROLE_KEY:'synthetic',ASSETS:{fetch:async()=>new Response(shell)}}});
+  res.writeHead(response.status,{'Content-Type':'text/html'});return res.end((await response.text()).replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@[^"]+/g,'/qa-sdk.js'));
+ }
  if(p==='/api/admin/me')return json(res,{role:'owner',user:{id:owner,email:'staff@example.invalid'},mfa:{required:true,aal:'aal2'},capabilities:['*']});
  if(p==='/api/admin/customers')return json(res,{customers:[],page:1,total:0,total_pages:1});
  if(p==='/api/admin/account-portal'){if(req.method==='PATCH'){const b=await body(req);if(b.expected_updated_at!==optionsStamp)return json(res,{error:{message:'Options changed elsewhere'}},409);options=b.portal;optionsStamp=timestamp();}return json(res,{portal:options,updated_at:optionsStamp});}
@@ -104,7 +127,47 @@ async function context(width=1280,user=uid){
 }
 async function section(page,name){await page.getByRole('navigation',{name:'Account sections'}).getByRole('button',{name,exact:true}).click();}
 async function ready(page){await page.getByRole('navigation',{name:'Account sections'}).waitFor();}
+async function verifyReviewAnchor(page){
+ await page.locator('#reviews .rw-form').waitFor();
+ await page.waitForFunction(()=>{
+  const target=document.getElementById('reviews'),heading=target?.querySelector('h2'),form=target?.querySelector('.rw-form'),header=document.querySelector('body > header'),dock=document.querySelector('.cb-mobile-dock');
+  if(!heading||!form||!header||document.activeElement!==target||scrollY<=0)return false;
+  const top=header.getBoundingClientRect().bottom, bottom=dock&&dock.getBoundingClientRect().height?dock.getBoundingClientRect().top:innerHeight;
+  const headingBox=heading.getBoundingClientRect(),formBox=form.getBoundingClientRect();
+  return headingBox.top>=top-2&&headingBox.bottom<bottom&&formBox.top>=top-2&&formBox.top<bottom&&document.documentElement.scrollWidth<=innerWidth+1;
+ });
+}
+async function reviewLinkFixtures(){
+ for(const width of [320,390,1440]){
+  const {context:member,page}=await context(width);await page.goto(base+'/account/');await ready(page);await section(page,'My orders');
+  const delivered=page.locator('.account-order').filter({hasText:'CB-TEST-011'});
+  const link=delivered.getByRole('link',{name:'Review Classic snack pack',exact:true});
+  await link.waitFor();const href=await link.getAttribute('href');
+  assert.equal(href,'/product/5/#reviews');assert.equal(await delivered.getByRole('link',{name:'Review Unlisted pack',exact:true}).count(),0);
+  await link.click();await page.waitForURL('**/product/5/#reviews');await verifyReviewAnchor(page);
+  await page.reload();await verifyReviewAnchor(page);
+  await member.close();
+  const {context:guest,page:visitor}=await context(width,null);
+  await visitor.goto(base+href);await verifyReviewAnchor(visitor);
+  await visitor.reload();await verifyReviewAnchor(visitor);
+  await visitor.goto(base+'/product/5/');await visitor.locator('#reviews .rw-form').waitFor();
+  assert.equal(await visitor.evaluate(()=>document.activeElement?.id==='reviews'||scrollY>20),false,'normal product entry stays at top');
+  await visitor.evaluate(()=>navigate('/product/5/#reviews'));await verifyReviewAnchor(visitor);
+  // Focus and scroll one time only: later interaction must not jump back.
+  await visitor.evaluate(()=>{window.scrollTo({top:0,behavior:'instant'});document.querySelector('.pdbtn').focus({preventScroll:true});});
+  await visitor.waitForTimeout(1700);
+  assert.equal(await visitor.evaluate(()=>document.activeElement?.classList.contains('pdbtn')&&scrollY<=20),true,'no repeat review focus');
+  await guest.close();pass('delivered-order review link, guest direct/reload and SPA entry focus below header / '+width);
+ }
+ const {context:guest,page}=await context(390,null);
+ await page.route('**/api/reviews?*',async route=>{await new Promise(r=>setTimeout(r,800));await route.continue();});
+ await page.goto(base+'/product/5/#reviews',{waitUntil:'domcontentloaded'});await page.locator('#reviews .rw-loading').waitFor();
+ await page.mouse.wheel(0,180);await page.locator('#reviews .rw-form').waitFor();await page.waitForTimeout(900);
+ assert.notEqual(await page.evaluate(()=>document.activeElement?.id),'reviews','manual scrolling cancels pending anchor focus');
+ await guest.close();pass('manual scroll while reviews load prevents a delayed focus jump');
+}
 try{
+ await reviewLinkFixtures();
  for(const width of [320,390,760,1280,1440]){
   const {context:c,page}=await context(width);await page.goto(base+'/account/');await ready(page);await page.locator('#accountLatest h2').waitFor();
   for(const name of ['Overview','My orders','Profile & security','Addresses','Wishlist','My reviews']){
