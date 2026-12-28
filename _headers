@@ -84,3 +84,11 @@
 /shop-hero-preview.html
   Cache-Control: no-store
   X-Robots-Tag: noindex, nofollow
+
+/chaskabox.webmanifest
+  Cache-Control: no-cache
+/chaskabox-sw.js
+  Cache-Control: no-cache
+/app-offline.html
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache
