@@ -192,19 +192,14 @@ async function addressAction(btn,action){
 async function renderWishlist(){
  const el=$('accountWishlist'),uid=state?.uid;if(!el||!uid)return;el.innerHTML='<p class="amut" role="status">Loading your wishlist…</p>';
  try{
-  const result=await SB.from('wishlists').select('product_id').eq('user_id',uid);if(result.error)throw result.error;
-  const server=productIds((result.data||[]).map(r=>r.product_id));let local=[];
-  try{const owner=localStorage.getItem('chaskabox-wishlist-owner');if(!owner||owner===uid)local=productIds(JSON.parse(localStorage.getItem('chaskabox-wishlist')||'[]'));}catch{}
-  const ids=productIds([...server,...local]);let products=[];
+  const ids=await syncAccountWishlist(uid);if(!current(uid,el))return;
+  let products=[];
   if(ids.length){const r=await SB.from('products').select('id,name,price,visibility,stock_state').in('id',ids);if(r.error)throw r.error;products=r.data||[];}
   if(!current(uid,el))return;
-  const visible=new Set(products.map(p=>Number(p.id))),toUpload=local.filter(id=>!server.includes(id)&&visible.has(id));
-  if(toUpload.length){const saved=await SB.from('wishlists').upsert(toUpload.map(id=>({user_id:uid,product_id:id})),{onConflict:'user_id,product_id'});if(saved.error)throw saved.error;}
-  if(!current(uid,el))return;
-  localStorage.setItem('chaskabox-wishlist',JSON.stringify(productIds([...server,...toUpload])));localStorage.setItem('chaskabox-wishlist-owner',uid);state.loaded.wishlist=true;
+  const visible=new Set(products.map(p=>Number(p.id)));state.loaded.wishlist=true;
   el.innerHTML=products.length?'<div class="account-wishlist-grid">'+products.map(p=>'<article class="account-wish"><h3><a href="/product/'+Number(p.id)+'/">'+esc(p.name)+'</a></h3><p>'+money(p.price)+' · '+(p.stock_state==='unavailable'?'Currently unavailable':'Current price')+'</p><div class="account-actions"><a class="account-button secondary" href="/product/'+Number(p.id)+'/">View snack</a>'+button('Remove','data-wish-remove="'+Number(p.id)+'"','text-btn')+'</div></article>').join('')+'</div>':empty('Save a little chaska for later','Tap the heart on a snack to save it here.','<a class="account-button secondary" href="/shop/">Browse snacks</a>');
-  if(server.some(id=>!visible.has(id)))el.insertAdjacentHTML('beforeend','<p class="account-note">Some saved snacks are no longer listed. Your other favourites are shown above.</p>');
-  el.querySelectorAll('[data-wish-remove]').forEach(b=>b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{const id=Number(b.dataset.wishRemove),r=await SB.from('wishlists').delete().eq('user_id',uid).eq('product_id',id).select('product_id');if(r.error)throw r.error;if(!r.data?.length)throw Error('Wishlist changed elsewhere. Reload and try again.');if(!current(uid,el))return;const next=productIds(JSON.parse(localStorage.getItem('chaskabox-wishlist')||'[]')).filter(n=>n!==id);localStorage.setItem('chaskabox-wishlist',JSON.stringify(next));await renderWishlist();feedback('wishlistStatus','Snack removed from your wishlist.');}catch(e){if(current(uid,el))feedback('wishlistStatus',e.message||'Wishlist was not changed. Please retry.',true);}finally{if(current(uid,el))b.disabled=false;}});
+  if(ids.some(id=>!visible.has(id)))el.insertAdjacentHTML('beforeend','<p class="account-note">Some saved snacks are no longer listed. Your other favourites are shown above.</p>');
+  el.querySelectorAll('[data-wish-remove]').forEach(b=>b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{const id=Number(b.dataset.wishRemove);await changeAccountWishlist(uid,id,false);if(!current(uid,el))return;await renderWishlist();if(current(uid,el))feedback('wishlistStatus','Snack removed from your wishlist.');}catch(e){if(current(uid,el))feedback('wishlistStatus',e.message||'Wishlist was not changed. Please retry.',true);}finally{if(current(uid,el))b.disabled=false;}});
  }catch{if(current(uid,el))retry(el,'Your wishlist could not be synced. Your saved favourites have been kept.',()=>renderWishlist());}
 }
 async function loadReviews(page=1){
