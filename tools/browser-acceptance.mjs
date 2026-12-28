@@ -523,6 +523,51 @@ try{
   await context.close();
  }
  for(const width of args.includes('--quick')?[390]:[320,390,768,1440]){const {context,page}=await contextFor(width);for(const route of routes)await inspect(page,route,width);await context.close();}
+ // Mobile shopping shortcuts must not change/disappear after a direct load,
+ // route transition or refresh. Transactional checkout/tracking deliberately
+ // retain their independent, distraction-free layouts.
+ const mobileDockRoutes=['/','/shop/','/bundles/','/brands/','/category/snacks-and-nimco/','/brand/mayfair/','/product/39/','/wishlist/','/cart/','/faq/','/about/','/contact/','/shipping-policy/','/refund-policy/','/privacy-policy/','/terms/','/guides/','/guides/choosing-a-snack-box/','/guides/bachpan-snacks-pakistan/','/guides/how-chaskabox-orders-work/','/snack-boxes/','/snack-boxes/bachpan/','/snack-boxes/movie-night/','/snack-boxes/office/'];
+ async function verifyPublicMobileDock(page,route,width,step){
+  await page.waitForFunction(()=>document.readyState!=='loading'&&(typeof PRODUCTS==='undefined'||PRODUCTS.length>0));
+  const nav=page.locator('.cb-mobile-dock');
+  await nav.waitFor({state:width<=760?'visible':'hidden'});
+  const state=await nav.evaluate(el=>({icons:el.querySelectorAll('.cb-dock-icon svg').length,
+   active:[...el.querySelectorAll('[aria-current="page"]')].map(a=>a.innerText.trim().split('\n').at(-1)),
+   background:getComputedStyle(el).backgroundColor,
+   overflow:document.documentElement.scrollWidth>innerWidth+1,
+   labels:[...el.querySelectorAll(':scope > :is(a,button)')].map(a=>a.textContent.trim().replace(/\s+/g,' ')),
+   targets:[...el.querySelectorAll(':scope > :is(a,button)')].map(a=>({width:a.clientWidth,height:a.clientHeight})),
+   manifest:!!document.querySelector('link[rel="manifest"][href="/chaskabox.webmanifest"]')}));
+  const active=route==='/'?'Home':route==='/wishlist/'?'Wishlist':route==='/cart/'?'Bag':/^\/(shop|category|brand|brands|product|bundles|snack-boxes)(?:\/|$)/.test(route)?'Categories':null;
+  if(state.icons!==6||!state.manifest||state.overflow||
+    (width<=760&&(state.background!=='rgb(10, 46, 81)'||state.targets.length!==6||
+     !state.targets.every(t=>t.width>=44&&t.height>=44)||state.active.length!==(active?1:0)||
+     (active&&!state.active[0]?.includes(active)))))throw Error('Public dock '+step+' mismatch '+JSON.stringify({route,width,...state,expected:active}));
+ }
+ for(const width of args.includes('--quick')?[390]:[320,390,768,1440]){
+  const {context,page}=await contextFor(width);
+  for(const route of mobileDockRoutes){
+   await page.goto(base+route,{waitUntil:'domcontentloaded'});
+   await verifyPublicMobileDock(page,route,width,'direct');
+   if(width<=760){await page.reload({waitUntil:'domcontentloaded'});await verifyPublicMobileDock(page,route,width,'refresh');}
+  }
+  results.interactions.push({case:'public dock direct routes and mobile refresh / '+width,pass:true});
+  if(width<=760){
+   await page.goto(base+'/about/',{waitUntil:'domcontentloaded'});
+   await page.locator('.cb-mobile-dock a[href="#cbMobileSearch"]').click();
+   if(await page.locator('#cbMobileSearch').evaluate(el=>document.activeElement!==el))throw Error('Info page dock Search did not focus its real search field');
+   await page.locator('.cb-mobile-dock a.cb-dock-bag').click();
+   await page.waitForURL(url=>url.pathname==='/cart/');
+   await verifyPublicMobileDock(page,'/cart/',width,'from info page bag');
+   await page.locator('.cb-mobile-dock a[href="/wishlist/"]').click();
+   await page.waitForURL(url=>url.pathname==='/wishlist/');
+   await verifyPublicMobileDock(page,'/wishlist/',width,'from cart wishlist');
+   await page.reload({waitUntil:'domcontentloaded'});
+   await verifyPublicMobileDock(page,'/wishlist/',width,'wishlist refresh');
+   results.interactions.push({case:'public dock static search, bag navigation, wishlist and refresh / '+width,pass:true});
+  }
+  await context.close();
+ }
  // Signed-out staff sign-in visual and keyboard acceptance using local synthetic Auth only.
  for(const width of [320,390,1440]){
   const {context,page}=await contextFor(width);
