@@ -4,15 +4,64 @@ try{ACCOUNT_RECOVERY=new URLSearchParams(location.hash.slice(1)).get('type')==='
 const aesc = (s) => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const afmt = (n) => 'Rs. ' + Number(n || 0).toLocaleString('en-PK');
 
+
+// A guest list may be imported once. An owned local list is only a cache;
+// the current account's server rows are authoritative (including removals
+// made on another device). Serialize same-tab reads and writes.
+let ACCOUNT_WISHLIST_QUEUE=Promise.resolve();
+const accountWishIds=values=>[...new Set((Array.isArray(values)?values:[]).map(Number).filter(id=>Number.isSafeInteger(id)&&id>0))];
+function clearForeignWishlist(uid){
+ try{
+  const owner=localStorage.getItem('chaskabox-wishlist-owner');
+  if(owner&&owner!==uid){localStorage.removeItem('chaskabox-wishlist');localStorage.removeItem('chaskabox-wishlist-owner');}
+ }catch{}
+}
+function assertWishlistUser(uid){if(!uid||ACCOUNT_SESSION?.user?.id!==uid||!SB)throw Error('Your account changed. Please try again.');}
+function saveOwnedWishlist(uid,ids){
+ assertWishlistUser(uid);
+ try{localStorage.setItem('chaskabox-wishlist',JSON.stringify(ids));localStorage.setItem('chaskabox-wishlist-owner',uid);}catch{}
+ return ids;
+}
+async function readOwnedWishlist(uid){
+ assertWishlistUser(uid);clearForeignWishlist(uid);
+ let guest=[];
+ try{if(!localStorage.getItem('chaskabox-wishlist-owner'))guest=accountWishIds(JSON.parse(localStorage.getItem('chaskabox-wishlist')||'[]'));}catch{}
+ const {data,error}=await SB.from('wishlists').select('product_id').eq('user_id',uid);
+ assertWishlistUser(uid);if(error)throw error;
+ const server=accountWishIds((data||[]).map(row=>row.product_id));
+ const missing=guest.filter(id=>!server.includes(id));let added=[];
+ if(missing.length){
+  const products=await SB.from('products').select('id,visibility').in('id',missing).eq('visibility','visible');
+  assertWishlistUser(uid);if(products.error)throw products.error;
+  const visible=new Set((products.data||[]).filter(p=>p.visibility==='visible').map(p=>Number(p.id)));
+  added=missing.filter(id=>visible.has(id));
+  if(added.length){const result=await SB.from('wishlists').upsert(added.map(id=>({user_id:uid,product_id:id})),{onConflict:'user_id,product_id'});assertWishlistUser(uid);if(result.error)throw result.error;}
+ }
+ return saveOwnedWishlist(uid,accountWishIds([...server,...added]));
+}
+function runAccountWishlist(work){const job=ACCOUNT_WISHLIST_QUEUE.then(work);ACCOUNT_WISHLIST_QUEUE=job.catch(()=>{});return job;}
+function syncAccountWishlist(uid){return runAccountWishlist(()=>readOwnedWishlist(uid));}
+function changeAccountWishlist(uid,id,add){
+ return runAccountWishlist(async()=>{
+  const ids=await readOwnedWishlist(uid);assertWishlistUser(uid);
+  if(!Number.isSafeInteger(id)||id<=0)throw Error('Snack unavailable.');
+  if(ids.includes(id)===add)return ids;
+  const result=add?await SB.from('wishlists').upsert({user_id:uid,product_id:id},{onConflict:'user_id,product_id'}):await SB.from('wishlists').delete().eq('user_id',uid).eq('product_id',id);
+  assertWishlistUser(uid);if(result.error)throw result.error;
+  return saveOwnedWishlist(uid,add?[...ids,id]:ids.filter(value=>value!==id));
+ });
+}
+
 async function initAccount(){
  if(!(await initSupabase())||!SB)return false;
  if(!ACCOUNT_AUTH_SUBSCRIBED){ACCOUNT_AUTH_SUBSCRIBED=true;SB.auth.onAuthStateChange((event,session)=>{
   const previous=ACCOUNT_SESSION?.user?.id;ACCOUNT_SESSION=session||null;
   if(event==='PASSWORD_RECOVERY'){ACCOUNT_RECOVERY=true;try{sessionStorage.setItem('cb_password_recovery','1');}catch{}}
   if(event==='SIGNED_OUT'){ACCOUNT_RECOVERY=false;try{sessionStorage.removeItem('cb_password_recovery');localStorage.removeItem('chaskabox-wishlist');localStorage.removeItem('chaskabox-wishlist-owner');}catch{}}
+  if(previous!==session?.user?.id||event==='SIGNED_OUT'){clearForeignWishlist(session?.user?.id);if(typeof refreshStorefrontWishlist==='function')setTimeout(()=>refreshStorefrontWishlist(session?.user?.id),0);}
   if(location.pathname==='/account/'&&(event==='PASSWORD_RECOVERY'||event==='SIGNED_OUT'||previous!==session?.user?.id))setTimeout(()=>renderAccountView(),0);
  });}
- const {data,error}=await SB.auth.getSession();if(error)throw error;ACCOUNT_SESSION=data?.session||null;return true;
+ const {data,error}=await SB.auth.getSession();if(error)throw error;ACCOUNT_SESSION=data?.session||null;clearForeignWishlist(ACCOUNT_SESSION?.user?.id);if(typeof refreshStorefrontWishlist==='function')void refreshStorefrontWishlist(ACCOUNT_SESSION?.user?.id);return true;
 }
 function closeAuthModal(){
  const m=document.getElementById('acctmodal');if(!m)return;
@@ -91,7 +140,7 @@ function openAuthConfirmation(email,waitSeconds=0){
 }
 async function renderAccountView(){
  if(!document.getElementById('acctbody'))return;
- try{const portal=await import('/account-portal.js?v=20261021-portal1');await portal.renderAccountPortal();}
+ try{const portal=await import('/account-portal.js?v=20261228-wishlist1');await portal.renderAccountPortal();}
  catch{const body=document.getElementById('acctbody');if(body)body.innerHTML='<div class="account-card" role="alert">Account could not be loaded. <button type="button" class="account-button secondary" onclick="renderAccountView()">Try again</button></div>';}
 }
 

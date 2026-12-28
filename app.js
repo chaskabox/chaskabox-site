@@ -611,7 +611,7 @@ function renderProductDetail(id){
         <div class="pd-buyrow">
           <div class="qty"><button onclick="pdQty(-1)" aria-label="Decrease quantity">−</button><b id="pdqty">1</b><button onclick="pdQty(1)" aria-label="Increase quantity">+</button></div>
           <button class="pdbtn" ${p.stockState==='unavailable'?'disabled':''} onclick="addToCart(${p.id},+document.getElementById('pdqty').textContent,this)">${p.stockState==='unavailable'?'Currently unavailable':'Add to Bag'}</button>
-          <button class="pdwish${typeof isWished==='function'&&isWished(p.id)?' on':''}" aria-label="Add ${esc(p.name)} to wishlist" onclick="toggleWishlist(${p.id},this)">♥</button>
+          <button class="pdwish${typeof isWished==='function'&&isWished(p.id)?' on':''}" data-wish="${p.id}" aria-label="${isWished(p.id)?'Remove from wishlist':'Add to wishlist'}" aria-pressed="${isWished(p.id)}" onclick="toggleWishlist(${p.id},this)">♥</button>
         </div>
         <dl class="pd-facts"><div><dt>Brand</dt><dd>${esc(p.brand||'Not specified')}</dd></div><div><dt>Pack</dt><dd>${esc(p.pack||'See listed contents')}</dd></div><div><dt>Availability</dt><dd>${p.stockState==='sourced_after_order'?'Sourced after order; confirmed before fulfilment':p.stockState==='unavailable'?'Currently unavailable':'See current order details'}</dd></div></dl>
         ${bundleContentsHTML(p)}
@@ -1789,40 +1789,50 @@ function renderMnav(){
 }
 
 /* ---------- Wishlist ---------- */
-function getWishlist(){ try{ return JSON.parse(localStorage.getItem('chaskabox-wishlist')||'[]'); }catch{ return []; } }
+function getWishlist(){try{const a=JSON.parse(localStorage.getItem('chaskabox-wishlist')||'[]');return Array.isArray(a)?[...new Set(a.map(Number).filter(id=>Number.isSafeInteger(id)&&id>0))]:[];}catch{return [];}}
 function saveWishlist(w){ localStorage.setItem('chaskabox-wishlist', JSON.stringify(w)); updateWishCount(); }
 function isWished(id){ return getWishlist().includes(Number(id)); }
-function toggleWishlist(id, btn){
-  id = Number(id);
-  let w = getWishlist();
-  const wasIn = w.includes(id);
-  if(wasIn) w = w.filter(x => x !== id);
-  else w.push(id);
-  saveWishlist(w);
-  // Sync to server if logged in (cross-device)
+function refreshWishlistUI(){
+  const w=getWishlist();updateWishCount();
+  document.querySelectorAll('[data-wish]').forEach(b=>{const on=w.includes(Number(b.dataset.wish));b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',on?'Remove from wishlist':'Add to wishlist');});
+  if(location.pathname==='/wishlist/'&&PRODUCTS.length&&document.getElementById('view-wishlist'))renderWishlistRoute(true);
+}
+async function refreshStorefrontWishlist(uid){
+  try{if(uid){if(typeof syncAccountWishlist!=='function')return;await syncAccountWishlist(uid);}refreshWishlistUI();}catch(e){console.warn('Wishlist sync unavailable',e);}
+}
+window.addEventListener('focus',()=>{if(typeof ACCOUNT_SESSION!=='undefined'&&ACCOUNT_SESSION?.user?.id)void refreshStorefrontWishlist(ACCOUNT_SESSION.user.id);});
+const WISH_PENDING=new Set();
+async function toggleWishlist(id,btn){
+  id=Number(id);if(!Number.isSafeInteger(id)||id<=0||WISH_PENDING.has(id))return;
+  const wasIn=getWishlist().includes(id);const add=!wasIn;
+  WISH_PENDING.add(id);
+  const buttons=()=>[...new Set([...document.querySelectorAll('[data-wish="'+id+'"]'),...(btn?.isConnected?[btn]:[])])];
+  buttons().forEach(b=>b.disabled=true);
   try{
-    if(typeof ACCOUNT_SESSION !== 'undefined' && ACCOUNT_SESSION && typeof SB !== 'undefined' && SB){
-      const uid = ACCOUNT_SESSION.user.id;
-      if(wasIn) SB.from('wishlists').delete().eq('user_id', uid).eq('product_id', id).then(()=>{});
-      else SB.from('wishlists').upsert({user_id: uid, product_id: id}, {onConflict: 'user_id,product_id'}).then(()=>{});
+    // Returning customers may click before the deferred Auth restore.
+    if(typeof ACCOUNT_SESSION!=='undefined'&&!ACCOUNT_SESSION&&typeof hasStoredAccountSession==='function'&&hasStoredAccountSession()){
+      if(!(await initAccount()))throw Error('Account service unavailable.');
     }
-  }catch(e){}
-  // Track for analytics
-  try{ let sid=null; try{ sid=localStorage.getItem('cb_sid'); }catch(e){}
-    fetch('/api/wishlist-log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({product_id:id,action:wasIn?'remove':'add',session_id:sid})}).catch(()=>{});
-  }catch(e){}
-  // Update all heart buttons for this product
-  document.querySelectorAll(`[data-wish="${id}"]`).forEach(b => {
-    b.classList.toggle('on', w.includes(id));
-    b.setAttribute('aria-pressed', w.includes(id) ? 'true' : 'false');
-  });
-  if(btn){ btn.classList.toggle('on', w.includes(id)); }
-  // Refresh wishlist view if open
-  if(location.pathname === '/wishlist/') renderWishlistRoute();
+    const uid=typeof ACCOUNT_SESSION!=='undefined'?ACCOUNT_SESSION?.user?.id:null;
+    if(uid){
+      await changeAccountWishlist(uid,id,add);
+      if(ACCOUNT_SESSION?.user?.id!==uid)return;
+    }else{
+      let w=getWishlist();w=add?[...new Set([...w,id])]:w.filter(x=>x!==id);saveWishlist(w);
+    }
+    refreshWishlistUI();if(btn?.isConnected){const on=isWished(id);btn.classList.toggle('on',on);btn.setAttribute('aria-pressed',String(on));btn.setAttribute('aria-label',on?'Remove from wishlist':'Add to wishlist');}
+    // Track only a completed local or authenticated wishlist change.
+    try{let sid=null;try{sid=localStorage.getItem('cb_sid');}catch{}
+      fetch('/api/wishlist-log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({product_id:id,action:add?'add':'remove',session_id:sid})}).catch(()=>{});
+    }catch{}
+  }catch(e){
+    console.warn('Wishlist change failed',e);
+    let notice=document.getElementById('cartToast');if(!notice){notice=document.createElement('div');notice.id='cartToast';notice.className='cart-toast';notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');document.body.appendChild(notice);}notice.textContent='Wishlist could not be updated. Please try again.';notice.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>notice.classList.remove('show'),4000);
+  }finally{WISH_PENDING.delete(id);buttons().forEach(b=>b.disabled=false);}
 }
 function wishBtnHTML(p){
   const on = isWished(p.id) ? ' on' : '';
-  return `<button class="wishbtn${on}" data-wish="${p.id}" aria-label="Add to wishlist" aria-pressed="${isWished(p.id)}" onclick="event.preventDefault();toggleWishlist(${p.id},this)">${cbIcon('heart')}</button>`;
+  return `<button class="wishbtn${on}" data-wish="${p.id}" aria-label="${isWished(p.id)?'Remove from wishlist':'Add to wishlist'}" aria-pressed="${isWished(p.id)}" onclick="event.preventDefault();toggleWishlist(${p.id},this)">${cbIcon('heart')}</button>`;
 }
 function updateWishCount(){
   const n = getWishlist().length;
@@ -1831,7 +1841,7 @@ function updateWishCount(){
     el.style.display = n ? '' : 'none';
   });
 }
-function renderWishlistRoute(){
+function renderWishlistRoute(preserveScroll=false){
   const w = getWishlist();
   const products = w.map(id => activeProducts().find(p => Number(p.id) === Number(id))).filter(Boolean);
   const html = products.length
@@ -1839,5 +1849,5 @@ function renderWishlistRoute(){
     : `<div class="empty-state"><p>🤍 Your wishlist is empty.</p><p>Tap the ♥ on any snack to save it here.</p><a class="cta" href="/shop/">Browse snacks →</a></div>`;
   $('#view-wishlist').innerHTML = `<div class="section"><span class="eyebrow">SAVED</span><h1>My Wishlist (${products.length})</h1>${html}</div>`;
   showView('wishlist');
-  window.scrollTo(0,0);
+  if(!preserveScroll)window.scrollTo(0,0);
 }
