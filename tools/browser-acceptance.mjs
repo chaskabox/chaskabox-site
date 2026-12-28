@@ -507,6 +507,8 @@ try{
    if(!await page.locator('.cb-mobile-dock').isVisible())throw Error('Mobile dock disappeared on shop navigation');
    const dock=page.locator('.cb-mobile-dock');
    if(await dock.locator('a,button').count()!==6)throw Error('App dock must show six shortcuts');
+   if(await dock.locator('.cb-dock-accent').count()!==6)throw Error('App dock must have six custom two-tone icons');
+   if(await dock.evaluate(e=>getComputedStyle(e).backgroundColor)!=='rgb(10, 46, 81)')throw Error('Redesigned navy dock background missing');
    await page.waitForFunction(()=>document.querySelector('.cb-mobile-dock a[href="/shop/"]:not([onclick])')?.getAttribute('aria-current')==='page');
    const hitboxes=await dock.locator('a,button').evaluateAll(nodes=>nodes.map(n=>({w:n.getBoundingClientRect().width,h:n.getBoundingClientRect().height})));
    if(hitboxes.some(r=>r.w<44||r.h<44))throw Error('App dock touch targets are too small');
