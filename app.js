@@ -579,6 +579,38 @@ function mQty(d){const e=$('#mqty');e.textContent=Math.min(MAX_CART_QTY,Math.max
 function closeModal(){$('#pmodal').classList.remove('open');$('#pmodal').setAttribute('aria-hidden','true');document.body.style.overflow='';if(productModalReturnFocus&&typeof productModalReturnFocus.focus==='function'){const f=productModalReturnFocus;productModalReturnFocus=null;setTimeout(()=>f.focus(),0);}}
 
 /* ---------- product detail page ---------- */
+let productReviewsReady=null,reviewAnchorRequest=null;
+function focusProductReviews(){
+  const target=document.getElementById('reviews');
+  if(location.hash!=='#reviews'||!/^\/product\/\d+\/$/.test(normalizePath(location.pathname))||!target||target.closest('[hidden]')){
+    reviewAnchorRequest?.cancel();reviewAnchorRequest=null;return;
+  }
+  // A route/href may emit both popstate and hashchange. Focus once for its
+  // actual mounted target, not whenever reviews retry or other data updates.
+  if(reviewAnchorRequest?.target===target)return;
+  reviewAnchorRequest?.cancel();
+  const href=location.href,controller=new AbortController();
+  let fallback;
+  const cancel=()=>{controller.abort();clearTimeout(fallback);};
+  reviewAnchorRequest={target,cancel};
+  // Never jump back to reviews if the visitor has taken over while they load.
+  for(const event of ['pointerdown','touchstart','wheel','keydown'])window.addEventListener(event,cancel,{capture:true,passive:true,once:true,signal:controller.signal});
+  const show=()=>{
+    if(controller.signal.aborted)return;
+    cancel();
+    if(!target.isConnected||target.closest('[hidden]')||location.href!==href)return;
+    // Scroll-padding may be shorter than the full multi-row sticky header.
+    const header=document.querySelector('body > header');
+    const padding=parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)||0;
+    target.style.scrollMarginTop=(Math.max(0,(header?.offsetHeight||0)-padding)+12)+'px';
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'start',behavior:'instant'});
+  };
+  // The real heading/form arrives asynchronously; still reveal the loading
+  // target if that read is slow. This is a one-shot, not an update listener.
+  fallback=setTimeout(show,1500);
+  Promise.resolve(productReviewsReady).then(show,show);
+}
 function renderProductDetail(id){
   if(!document.querySelector('link[data-pdp-refresh]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/product-details-refresh.css?v=20261021-pdp1';css.dataset.pdpRefresh='1';document.head.append(css);}
   const p=PRODUCTS.find(x=>x.id===id); if(!p){render404(location.pathname);return;}
@@ -622,13 +654,13 @@ function renderProductDetail(id){
       </div>
     </div>
     ${deeper}
-  </div>${relatedHTML}<div id="reviewsMount"></div>`,p.id);
+  </div>${relatedHTML}<div id="reviews" role="group" aria-label="Customer reviews" tabindex="-1"><div id="reviewsMount"></div></div>`,p.id);
   const zoom=$('#pdetail').querySelector('[data-zoom-src]');
   if(zoom)zoom.onclick=event=>{const el=event.currentTarget;openImageLightbox(el.dataset.zoomSrc,el.dataset.zoomAlt);};
   showView('product');
   window.scrollTo(0,0);
   if(typeof window.chaskaTrack==='function') window.chaskaTrack('product_view',{id:p.id,name:p.name,price:p.price,category:p.category});
-  if(window.ReviewsWidget) ReviewsWidget.mount('#reviewsMount', p.id);
+  productReviewsReady=window.ReviewsWidget?.mount('#reviewsMount', p.id);
 }
 // Image lightbox for product zoom
 let lightboxReturnFocus=null;
@@ -1343,6 +1375,7 @@ function route(){
   if(scrollTop) window.scrollTo(0, 0);
   // Native search links from standalone pages survive a full document load.
   if(path==='/shop/'&&location.hash==='#fq'&&scrollTop)focusShopSearch();
+  focusProductReviews();
   route._isPopstate = false;
 }
 
@@ -1352,6 +1385,7 @@ window.addEventListener('popstate', function(){
   route._isPopstate = true;
   route();
 });
+window.addEventListener('hashchange',focusProductReviews);
 
 /* Link interception - only same-origin, preserve Ctrl/Cmd/middle-click */
 document.addEventListener('click', function(e){
