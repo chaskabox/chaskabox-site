@@ -1071,11 +1071,6 @@ function setCartPageQty(id,qty){
   if(qty<=0)delete CART[id]; else CART[id]=qty;
   saveCart();
 }
-function renderAccountRoute(){
-  setPageMeta('My Account | ChaskaBox','/account/',true);
-  showView('account');
-  if(typeof renderAccountView==='function')renderAccountView();
-}
 function render404(path){
   setPageMeta('Page Not Found | ChaskaBox',path||'/',true);
   showView('404');
@@ -1110,9 +1105,17 @@ function normalizePath(p){
   return p;
 }
 
+// These paths own a separate document and must never mount inside the storefront.
+function isStandaloneDocument(path){
+  return /^\/(?:account|faq|about|contact|privacy-policy|refund-policy|shipping-policy|terms|guides|snack-boxes|admin)(?:\/|$)/i.test(path)||/\.html$/i.test(path);
+}
 function navigate(path){
   const url=new URL(path,location.origin);
-  path = normalizePath(url.pathname)+url.search+url.hash;
+  const canonical=normalizePath(url.pathname);
+  if(url.origin===location.origin&&isStandaloneDocument(url.pathname)){
+    location.assign((/\.html$/i.test(url.pathname)?url.pathname:canonical)+url.search+url.hash);return;
+  }
+  path = canonical+url.search+url.hash;
   // A first visit to Shop uses its complete server-rendered hero. Mounting it
   // after an SPA grid paint showed the old layout while JS/fonts downloaded.
   if(normalizePath(url.pathname)==='/shop/'&&normalizePath(location.pathname)!=='/shop/'&&!document.getElementById('cb-shop-hero')){
@@ -1146,8 +1149,9 @@ function goBundles(){ closeMnav(); shopState={q:'',cat:'Bundles',sort:'feat',bra
 function goCart(){ navigate('/cart/'); }
 function goAccount(){ navigate('/account/'); }
 function focusShopSearch(){
-  if(normalizePath(location.pathname)!=='/shop/') navigate('/shop/');
-  setTimeout(()=>{const s=document.getElementById('fq'); if(s){s.focus();s.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'center'});}},80);
+  if(normalizePath(location.pathname)!=='/shop/'){navigate('/shop/#fq');return;}
+  const s=document.getElementById('fq');
+  if(s){s.focus({preventScroll:true});s.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'center'});}
 }
 
 let homeSuggestIndex=-1;
@@ -1276,6 +1280,10 @@ function migrateHashURL(){
   const h = location.hash;
   if(h && h.startsWith('#/')){
     const hashPath = h.slice(1); // remove #
+    const target=new URL(hashPath,location.origin);
+    if(target.origin===location.origin&&/^\/(?:account|faq)\/?$/i.test(target.pathname)){
+      location.replace(normalizePath(target.pathname)+(target.search||location.search)+target.hash);return true;
+    }
     let newPath = '/';
     if(hashPath.startsWith('/shop')){
       const parts=hashPath.split('/').filter(Boolean);
@@ -1315,8 +1323,10 @@ function route(){
     renderBrandRoute(slug);
   } else if(path === '/cart/' || path === '/bag/'){
     renderCartRoute();
-  } else if(path === '/account/'){
-    renderAccountRoute();
+  } else if(path === '/account/'||path === '/faq/'){
+    // Legacy hashes/history entries can still point here. Replace their SPA
+    // document with the canonical standalone account/FAQ shell.
+    location.replace(path+location.search+location.hash);return;
   } else if(path === '/wishlist/'){
     renderWishlistRoute();
   } else if(path.startsWith('/category/')){
@@ -1331,6 +1341,8 @@ function route(){
 
   window.ChaskaPageCopy?.navigate(location.pathname);
   if(scrollTop) window.scrollTo(0, 0);
+  // Native search links from standalone pages survive a full document load.
+  if(path==='/shop/'&&location.hash==='#fq'&&scrollTop)focusShopSearch();
   route._isPopstate = false;
 }
 
@@ -1368,10 +1380,8 @@ document.addEventListener('click', function(e){
   // Actually, product pages are static HTML, SPA navigation won't work for them
   // Let them do full page loads
   if(url.pathname.startsWith('/product/')) return;
-  // Skip checkout and admin (separate HTML files)
-  if(/\.html$/i.test(url.pathname)||/^\/admin(?:\/|$)/i.test(url.pathname))return;
-  // Skip static policy/support pages (separate HTML files - let browser handle for full load)
-  if(/^\/(about|contact|privacy-policy|refund-policy|shipping-policy|terms)\/?$/.test(url.pathname)) return;
+  // Account, FAQ and other standalone documents must load as native links.
+  if(isStandaloneDocument(url.pathname))return;
   // Preserve Ctrl/Cmd-click, Shift-click, middle-click (open in new tab)
   if(e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
   // Skip target=_blank
@@ -1745,7 +1755,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
   (function(){const h=document.querySelector('header');if(!h)return;
     const onS=()=>h.classList.toggle('scrolled',window.scrollY>60);
     window.addEventListener('scroll',onS,{passive:true});onS();})();
-  migrateHashURL(); /* migrate old #/shop URLs to clean paths (replaceState) */
+  if(migrateHashURL())return; /* migrate old hashes, including standalone documents */
   route(); /* Phase 1: route from clean URL path */
   // Restore sessions immediately on the account route. On public pages, use
   // idle time so the Auth SDK does not compete with the first content paint.

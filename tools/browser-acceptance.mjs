@@ -22,9 +22,9 @@ const settings={cod_enabled:true,jazzcash_enabled:true,bank_transfer_enabled:tru
 const manifest={settings,theme:{},navigation:[{location:'header',label:'Shop Snacks',url:'/shop/',is_enabled:true,position:1}],categories:[...new Set(products.map(p=>p.category))].filter(Boolean).map(name=>({name,slug:slug(name.replace(/&/g,'and')),is_visible:true,show_on_homepage:true,product_ids:products.filter(p=>p.category===name).map(p=>p.id)})),sections:[]};
 function fakeSdk(){
  window.supabase={createClient(){
-  const role=(document.cookie.match(/qa_role=([^;]+)/)||[])[1],user={id:'00000000-0000-4000-8000-000000000001',email:'synthetic@example.invalid'},session=role?{user,access_token:'synthetic-fixture-token'}:null;
+  const role=(document.cookie.match(/qa_role=([^;]+)/)||[])[1],user={id:'00000000-0000-4000-8000-000000000001',email:'synthetic@example.invalid'};let session=role?{user,access_token:'synthetic-fixture-token'}:null;
   const chain=()=>{const q={};for(const name of ['select','eq','order','limit','upsert','insert','update','delete','maybeSingle','range','in','not'])q[name]=()=>q;q.then=(a,b)=>Promise.resolve({data:[],error:null}).then(a,b);return q;};
-  return {auth:{getSession:async()=>({data:{session}}),refreshSession:async()=>({data:{session}}),onAuthStateChange(fn){window.qaAuthEvent=fn;return {data:{subscription:{unsubscribe(){}}}};},signOut:async()=>({error:null}),resetPasswordForEmail:async()=>({error:window.qaResetFailure?{message:'Synthetic reset outage'}:null}),updateUser:async()=>{window.qaPasswordUpdates=(window.qaPasswordUpdates||0)+1;return {error:window.qaPasswordFailure?{message:'Synthetic password outage'}:null};},mfa:{listFactors:async()=>({data:{all:[],totp:[]}}),getAuthenticatorAssuranceLevel:async()=>({data:{currentLevel:'aal2',nextLevel:'aal2'}})}},from:chain,rpc:async()=>({data:0,error:null})};
+  return {auth:{getSession:async()=>({data:{session}}),refreshSession:async()=>({data:{session}}),signInWithPassword:async()=>{document.cookie='qa_role=customer; path=/';session={user,access_token:'synthetic-fixture-token'};return {data:{session,user},error:null};},onAuthStateChange(fn){window.qaAuthEvent=fn;return {data:{subscription:{unsubscribe(){}}}};},signOut:async()=>({error:null}),resetPasswordForEmail:async()=>({error:window.qaResetFailure?{message:'Synthetic reset outage'}:null}),updateUser:async()=>{window.qaPasswordUpdates=(window.qaPasswordUpdates||0)+1;return {error:window.qaPasswordFailure?{message:'Synthetic password outage'}:null};},mfa:{listFactors:async()=>({data:{all:[],totp:[]}}),getAuthenticatorAssuranceLevel:async()=>({data:{currentLevel:'aal2',nextLevel:'aal2'}})}},from:chain,rpc:async()=>({data:0,error:null})};
  }};
 }
 const originalFetch=globalThis.fetch;
@@ -689,6 +689,55 @@ try{
   await page.evaluate(()=>window.applyStorefrontManifest({theme:{logo_url:''}}));
   await loadedLogo('/images/logo-approved-20261017.png');
   results.interactions.push({case:'repeat logo errors and theme reset preserve branding',pass:true});
+  await context.close();
+ }
+ // Account must use the actual standalone document on each native entry.
+ // The old SPA account view lacked account.css and became unstyled until reload.
+ for(const width of [320,390,768,1440]){
+  const {context,page}=await contextFor(width,width===390?'customer':undefined);
+  const expectAccount=async()=>{
+   await page.locator('body.account-page').waitFor();
+   await page.locator('.account-signin, .account-layout').waitFor();
+   const layout=await page.evaluate(()=>{
+    const dock=document.querySelector('.cb-mobile-dock'),rect=dock.getBoundingClientRect();
+    const controls=[...dock.querySelectorAll(':scope > a')],icon=dock.querySelector('.cb-icon').getBoundingClientRect();
+    return {visible:rect.height>0,fixed:getComputedStyle(dock).position==='fixed',bottom:Math.abs(rect.bottom-innerHeight)<2,
+     controls:controls.length,targets:controls.map(a=>a.getBoundingClientRect().width),icon:icon.width,
+     active:dock.querySelector('[aria-current=page]')?.getAttribute('href'),background:getComputedStyle(dock).backgroundColor,
+     overflow:document.documentElement.scrollWidth>innerWidth+1,accountCss:!!document.querySelector('link[href^="/account.css"]')};
+   });
+   if(layout.overflow||!layout.accountCss||layout.controls!==6||layout.active!=='/account/')throw Error('Account route mismatch: '+JSON.stringify({width,...layout}));
+   if(width<=760&&(!layout.visible||!layout.fixed||!layout.bottom||layout.targets.some(w=>w<44)||layout.icon!==23||layout.background!=='rgb(10, 46, 81)'))throw Error('Account dock mismatch: '+JSON.stringify({width,...layout}));
+   if(width>760&&layout.visible)throw Error('Mobile account dock visible on desktop');
+  };
+  await page.goto(base+'/');await page.waitForFunction(()=>typeof PRODUCTS!=='undefined'&&PRODUCTS.length>0);
+  if(width<=760)await page.locator('.cb-mobile-dock a[href="/account/"]').click();
+  else await page.evaluate(()=>goAccount());
+  await page.waitForURL('**/account/');await expectAccount();
+  await page.reload();await expectAccount();
+  await page.goto(base+'/account/');await expectAccount();
+  if(width<=760){
+   await page.locator('.cb-mobile-dock a[href="/shop/#fq"]').click();
+   await page.waitForURL('**/shop/#fq');
+   await page.waitForFunction(()=>document.activeElement?.id==='fq');
+   await page.goBack();await expectAccount();
+  }
+  results.interactions.push({case:'account canonical dock/direct/reload and mobile search / '+width,pass:true});
+  await context.close();
+ }
+ {
+  const {context,page}=await contextFor(390);
+  await page.goto(base+'/');await page.waitForFunction(()=>typeof PRODUCTS!=='undefined'&&PRODUCTS.length>0);
+  await page.locator('a[href="/faq/"]').first().click();
+  await page.waitForURL('**/faq/');await page.locator('.info-page .info-content details').first().waitFor();
+  await page.reload();await page.locator('.info-page .info-content details').first().waitFor();
+  results.interactions.push({case:'FAQ opens actual standalone page before and after refresh',pass:true});
+  await page.goto(base+'/');await page.evaluate(()=>toggleAccount());
+  await page.locator('#acctmodal.open #authEmail').fill('synthetic@example.invalid');
+  await page.locator('#authPass').fill('Synthetic-fixture-password');
+  await page.locator('#authSubmit').click();await page.waitForURL('**/account/');
+  await page.locator('body.account-page .account-layout').waitFor();
+  results.interactions.push({case:'successful storefront sign-in opens styled standalone account',pass:true});
   await context.close();
  }
  // A first-time guest should be able to sign in even before idle Auth loads.

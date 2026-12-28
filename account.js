@@ -69,7 +69,7 @@ function closeAuthModal(){
  if(ACCOUNT_RETURN_FOCUS?.focus){const target=ACCOUNT_RETURN_FOCUS;ACCOUNT_RETURN_FOCUS=null;target.focus();}
 }
 function prepareAccountModal(m){
- if(!document.querySelector('link[href^="/account.css"]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/account.css?v=20261021-portal1';document.head.append(css);}
+ if(!document.querySelector('link[href^="/account.css"]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/account.css?v=20261228-accountnav1';document.head.append(css);}
  if(!m.classList.contains('open'))ACCOUNT_RETURN_FOCUS=document.activeElement;
  m.setAttribute('role','dialog');m.setAttribute('aria-label','ChaskaBox account');m.setAttribute('aria-modal','true');m.classList.add('open');m.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';
 }
@@ -115,7 +115,7 @@ function openAuthModal(mode='signin',email=''){
       }else{
         res=await SB.auth.signInWithPassword({email,password}); if(res.error) throw res.error;
       }
-      closeAuthModal(); const {data}=await SB.auth.getSession(); ACCOUNT_SESSION=data?.session||null;if(document.getElementById('acctbody'))renderAccountView();else location.href='/account/';
+      closeAuthModal(); const {data}=await SB.auth.getSession(); ACCOUNT_SESSION=data?.session||null;if(document.body.classList.contains('account-page'))renderAccountView();else location.href='/account/';
     }catch(e){if(!signup&&e.code==='email_not_confirmed'){openAuthConfirmation(email);return;}err.textContent=e.code==='invalid_credentials'?'Email or password is incorrect. Use your existing account password, or choose Forgot password.':e.message||'Could not continue.';err.hidden=false;}finally{submit.disabled=false;}
   };
 }
