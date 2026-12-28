@@ -3,7 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <script id="cb-shop-entry">(()=>{if(!/^#\/shop\/?(?:[?#]|$)/i.test(location.hash))return;const target=new URL(location.hash.slice(1),location.origin);if(target.origin!==location.origin)return;target.search=target.search||location.search;document.documentElement.style.visibility='hidden';location.replace('/shop/'+target.search+target.hash);})();</script>
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b315a">
+<link rel="manifest" href="/chaskabox.webmanifest">
+<link rel="apple-touch-icon" href="/images/chaskabox-app-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ChaskaBox">
+<link rel="stylesheet" href="/pwa-ui.css?v=1">
+<script defer src="/pwa-ui.js?v=1"></script>
 <link rel="preload" as="font" href="/fonts/kalam-latin-700.woff2" type="font/woff2" crossorigin data-home-preload>
 <link rel="stylesheet" href="/storefront-bundle.css?v=20261026-review1">
 <style id="cb-fresh-restore">
@@ -212,7 +219,7 @@ body[data-shop-landing="deals"] #cb-shop-hero,body[data-shop-landing="new"] #cb-
 
 
 <!-- mobile nav drawer -->
-<div id="mnav" class="mnav" role="dialog" aria-label="Shop menu" aria-hidden="true" inert><div class="mnav-head"><b><cb-copy data-cb-copy="t_aaa81189" style="display:contents">Shop ChaskaBox</cb-copy></b><button class="mclose" aria-label="Close menu" onclick="toggleMnav()">✕</button></div><div id="mnavList" class="mnav-list"></div></div>
+<div id="mnav" class="mnav" role="dialog" aria-label="Shop menu" aria-hidden="true" inert><div class="mnav-head"><b><cb-copy data-cb-copy="t_aaa81189" style="display:contents">Shop ChaskaBox</cb-copy></b><button class="mclose" aria-label="Close menu" onclick="toggleMnav()">✕</button></div><div id="mnavList" class="mnav-list"></div><div class="cb-install-menu" data-cb-install hidden><button type="button" data-cb-install-button>↓ Install ChaskaBox app</button><p class="cb-install-help" data-cb-install-help role="status" hidden></p></div></div>
 
 <main id="main">
 <!-- Serve the homepage hero and sections in the initial HTML to avoid late layout shifts. -->
@@ -540,6 +547,7 @@ body[data-shop-landing="deals"] #cb-shop-hero,body[data-shop-landing="new"] #cb-
     <a href="/shop/"><span aria-hidden="true"><svg class="cb-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>Categories</a>
     <a href="/shop/" onclick="focusShopSearch();return false"><span aria-hidden="true"><svg class="cb-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></span>Search</a>
     <a href="/wishlist/"><span aria-hidden="true"><svg class="cb-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg></span>Wishlist</a>
+    <button type="button" class="cb-dock-bag" onclick="openDrawer()" aria-label="View bag"><span class="cb-dock-icon" aria-hidden="true"><svg class="cb-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg><span class="cartcount cb-dock-count" style="display:none">0</span></span>Bag</button>
     <a href="/account/"><span aria-hidden="true"><svg class="cb-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></span>Account</a>
   </nav>
 
@@ -550,6 +558,7 @@ body[data-shop-landing="deals"] #cb-shop-hero,body[data-shop-landing="new"] #cb-
     <div><h2><cb-copy data-cb-copy="t_b89df01a" style="display:contents">Help</cb-copy></h2><p><a href="/#faq"><cb-copy data-cb-copy="t_7dde9bef" style="display:contents">Quick answers</cb-copy></a><br><a href="/about/"><cb-copy data-cb-copy="t_58e096de" style="display:contents">About</cb-copy></a><br><a href="/contact/"><cb-copy data-cb-copy="t_73ac94c3" style="display:contents">Contact</cb-copy></a><br><a href="/faq/">Frequently Asked Questions</a><br><a href="/guides/"><cb-copy data-cb-copy="t_b28e1709" style="display:contents">Snack and order guides</cb-copy></a><br><a href="/snack-boxes/"><cb-copy data-cb-copy="t_7dccc52d" style="display:contents">Snack occasions</cb-copy></a><br><a href="/shipping-policy/"><cb-copy data-cb-copy="t_dbfa1de3" style="display:contents">Shipping</cb-copy></a><br><a href="/refund-policy/"><cb-copy data-cb-copy="t_7900117f" style="display:contents">Refund </cb-copy>&<cb-copy data-cb-copy="t_aee818af" style="display:contents"> Resolution</cb-copy></a></p></div>
     <div><h2><cb-copy data-cb-copy="t_48f38d75" style="display:contents">Delivery </cb-copy>&<cb-copy data-cb-copy="t_20f64111" style="display:contents"> Payment</cb-copy></h2><p>Pakistan-wide · 4–7 days<br><span data-cod-fee-copy>COD: Rs. 300 delivery</span><br><span data-cod-advance-note>COD advance Rs. <span data-cod-advance-amount>500</span> before dispatch<br></span><span data-prepaid-shipping-copy>Prepaid Rs. 5,000+: FREE delivery</span><br><a href="/privacy-policy/"><cb-copy data-cb-copy="t_ebfa87e7" style="display:contents">Privacy</cb-copy></a> · <a href="/terms/"><cb-copy data-cb-copy="t_9435adcc" style="display:contents">Terms</cb-copy></a></p></div>
   </div>
+  <div class="cb-app-install" data-cb-install hidden><span class="cb-install-mark" aria-hidden="true"><img src="/images/chaskabox-app-192.png" width="44" height="44" alt="" loading="lazy"></span><div><strong>Take ChaskaBox with you</strong><small>Open directly from your home screen.</small></div><button type="button" data-cb-install-button>Install app</button></div><p class="cb-install-help" data-cb-install-help role="status" hidden></p>
   <div class="fbottom">© 2026 ChaskaBox · Made with chaska in Pakistan 🇵🇰</div>
 </footer>
 

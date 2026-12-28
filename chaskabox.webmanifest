@@ -1,0 +1,39 @@
+{
+  "id": "/",
+  "name": "ChaskaBox – Pakistani Snacks",
+  "short_name": "ChaskaBox",
+  "description": "Shop Pakistani snacks, candies, nimco and Chaska Boxes.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fff9ef",
+  "theme_color": "#0b315a",
+  "icons": [
+    {
+      "src": "/images/chaskabox-app-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/images/chaskabox-app-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Shop snacks",
+      "url": "/shop/"
+    },
+    {
+      "name": "Wishlist",
+      "url": "/wishlist/"
+    },
+    {
+      "name": "My account",
+      "url": "/account/"
+    }
+  ]
+}
