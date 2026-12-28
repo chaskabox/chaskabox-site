@@ -38,6 +38,14 @@
   Cache-Control: no-store
   X-Robots-Tag: noindex, follow
 
+/account/
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow
+
+/account/index.html
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow
+
 /track-order.html
   Cache-Control: no-store
   X-Robots-Tag: noindex, follow
