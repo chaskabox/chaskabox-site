@@ -27,3 +27,12 @@ test('initial product thumbnails use the same responsive assets as hydrated cont
  assert.ok(html.indexOf('/storefront-bundle.css')<html.indexOf('<title>'),'Critical stylesheet is discovered before copy-dependent metadata');
  assert.ok(html.indexOf('as="image" href="/images/chaskabox-approved-hero-01')<html.indexOf('<title>'),'LCP art is discovered before copy-dependent metadata');
 });
+
+test('homepage HTTP CSS preload matches actual stylesheet cache key',()=>{
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ const middleware=readFileSync(new URL('../functions/_middleware.js',import.meta.url),'utf8');
+ const css=/<link\b[^>]*rel="stylesheet"[^>]*href="([^"\n]*\/storefront-bundle\.css[^"\n]*)"/i.exec(html)?.[1];
+ const preload=/<([^>]*\/storefront-bundle\.css[^>]*)>; rel=preload; as=style/.exec(middleware)?.[1];
+ assert.ok(css&&preload,'Both stylesheet and HTTP preload must exist');
+ assert.equal(preload,css);
+});
